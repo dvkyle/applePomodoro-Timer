@@ -2,6 +2,8 @@ import SwiftUI
 import AppKit
 import UserNotifications
 
+// macOS 原生番茄钟应用入口：透明标题栏窗口 + 状态栏悬浮 + 本地通知
+
 @main
 struct FirstCCApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
@@ -14,13 +16,14 @@ struct FirstCCApp: App {
 }
 
 class AppDelegate: NSObject, NSApplicationDelegate {
-    var window: NSWindow!
-    var statusItem: NSStatusItem!
-    var contextMenu: NSMenu!
-    var viewModel = TimerViewModel()
+    var window: NSWindow!              // 无边框透明标题栏主窗口
+    var statusItem: NSStatusItem!      // 状态栏图标
+    var contextMenu: NSMenu!           // 右键菜单
+    var viewModel = TimerViewModel()   // 计时器状态机
 
-    private var isAlwaysOnTop = true
+    private var isAlwaysOnTop = true   // 窗口置顶开关
 
+    // MARK: - 应用启动
     func applicationDidFinishLaunching(_ notification: Notification) {
         requestNotificationPermission()
         setupWindow()
@@ -28,44 +31,51 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         buildContextMenu()
     }
 
+    // MARK: - 窗口初始化：透明标题栏 + 28pt 圆角 + 奶油色背景
     func setupWindow() {
-        let contentView = ContentView(viewModel: viewModel)
-            .frame(width: 340, height: 420)
+        let contentView = ContentView(
+            viewModel: viewModel,
+            onClose: { [weak self] in self?.window.orderOut(nil) },
+            onMinimize: { [weak self] in self?.window.miniaturize(nil) }
+        )
+        .frame(width: 306, height: 420)
 
         window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 340, height: 420),
-            styleMask: [.borderless],
+            contentRect: NSRect(x: 0, y: 0, width: 306, height: 420),
+            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered,
             defer: false
         )
 
         window.center()
+        window.titlebarAppearsTransparent = true
+        window.titleVisibility = .hidden
+        window.standardWindowButton(.closeButton)?.isHidden = true
+        window.standardWindowButton(.miniaturizeButton)?.isHidden = true
+        window.standardWindowButton(.zoomButton)?.isHidden = true
         window.isMovableByWindowBackground = true
-        window.backgroundColor = .clear
         window.hasShadow = true
         window.collectionBehavior = [.moveToActiveSpace]
         applyAlwaysOnTop()
 
-        let visualEffectView = NSVisualEffectView()
-        visualEffectView.material = .hudWindow
-        visualEffectView.state = .followsWindowActiveState
-        visualEffectView.blendingMode = .behindWindow
-        visualEffectView.wantsLayer = true
-        visualEffectView.layer?.cornerRadius = 28
-        visualEffectView.layer?.masksToBounds = true
+        let containerView = NSView()
+        containerView.wantsLayer = true
+        containerView.layer?.backgroundColor = NSColor(red: 254/255, green: 248/255, blue: 243/255, alpha: 1.0).cgColor
+        containerView.layer?.cornerRadius = 28
+        containerView.layer?.masksToBounds = true
 
         let hostingView = NSHostingView(rootView: contentView)
         hostingView.translatesAutoresizingMaskIntoConstraints = false
 
-        visualEffectView.addSubview(hostingView)
+        containerView.addSubview(hostingView)
         NSLayoutConstraint.activate([
-            hostingView.leadingAnchor.constraint(equalTo: visualEffectView.leadingAnchor),
-            hostingView.trailingAnchor.constraint(equalTo: visualEffectView.trailingAnchor),
-            hostingView.topAnchor.constraint(equalTo: visualEffectView.topAnchor),
-            hostingView.bottomAnchor.constraint(equalTo: visualEffectView.bottomAnchor)
+            hostingView.leadingAnchor.constraint(equalTo: containerView.leadingAnchor),
+            hostingView.trailingAnchor.constraint(equalTo: containerView.trailingAnchor),
+            hostingView.topAnchor.constraint(equalTo: containerView.topAnchor),
+            hostingView.bottomAnchor.constraint(equalTo: containerView.bottomAnchor)
         ])
 
-        window.contentView = visualEffectView
+        window.contentView = containerView
         window.makeKeyAndOrderFront(nil)
 
         viewModel.onTick = { [weak self] in
@@ -77,6 +87,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    // MARK: - 状态栏图标：左键显示/隐藏，右键弹出菜单
     func setupStatusBar() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         if let button = statusItem.button {
@@ -98,6 +109,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    // MARK: - 状态栏右键菜单：显示/隐藏、窗口置顶、退出
     func buildContextMenu() {
         contextMenu = NSMenu()
 
@@ -146,6 +158,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         buildContextMenu()
     }
 
+    // 应用置顶层级：.floating 保持最前
     func applyAlwaysOnTop() {
         if isAlwaysOnTop {
             window.level = .floating
@@ -164,6 +177,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    // MARK: - 本地通知（仅在 .app bundle 中生效，swift run 时跳过）
     private var isRunningInAppBundle: Bool {
         Bundle.main.bundlePath.hasSuffix(".app")
     }

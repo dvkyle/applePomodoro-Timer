@@ -49,9 +49,17 @@ class TimerViewModel: ObservableObject {
         }
     }
 
+    var sessionLabel: String {
+        switch session {
+        case .work: return "专注模式"
+        case .shortBreak: return "短休模式"
+        case .longBreak: return "长休模式"
+        }
+    }
+
     var sessionSubtitle: String {
         switch session {
-        case .work: return "保持专注"
+        case .work: return "专注于当下"
         case .shortBreak: return "放松一下"
         case .longBreak: return "充分休息"
         }
@@ -91,6 +99,7 @@ class TimerViewModel: ObservableObject {
         stopTimer()
         status = .idle
         moveToNextSession()
+        start()
     }
 
     private func tick() {
